@@ -48,3 +48,40 @@ host rather than through mocked subprocess implementations.
 The initial real parent-death tests exposed a pre-initialization race in using
 `--die-with-parent` by itself. The fixed expected-parent/PDEATHSIG bootstrap is
 included in the launched command hash; the same crash points now pass.
+
+## QC remediation: column-only observation ownership reassignment
+
+Independent Forge QC reproduced reassignment of a valid observation by changing
+only `supervisor_observations.run_id`. The payload and audit hashes remained valid
+but the old reader failed to compare their embedded run ID with the row owner.
+
+The reader now requires equality between requested run ID, SQL owner, and the
+run ID inside the verified payload. The writer also rejects contradictory
+embedded run IDs. Existing valid observation records need no migration.
+
+New regression tests:
+
+- `test_column_only_observation_reassignment_rejected_before_reconciliation`
+  (identity, termination request, termination observation, and exit observation);
+- `test_observation_writer_rejects_contradictory_embedded_run_id`.
+
+The reassignment tests change only the SQL owner, prove the audit chain is still
+valid, and require lookup, reconciliation and startup rejection before any OS
+inspection/signaling. Run B remains prepared; it cannot inherit A's identity or
+permit another launch. No destructive wrong-process signal is needed.
+
+Exact focused command, from `/home/forge/defense_factory`:
+
+```bash
+source .venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider tests/test_supervisor.py -k 'column_only_observation_reassignment or contradictory_embedded_run_id' -q
+```
+
+Result: **5 passed, 26 deselected in 0.33s**, exit code 0.
+
+Exact complete-suite command:
+
+```bash
+source .venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider -q
+```
+
+Result: **122 passed in 10.44s**, exit code 0. No tests skipped.

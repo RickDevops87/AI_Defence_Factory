@@ -199,6 +199,8 @@ class ExecutionSupervisor:
         self.store.connection.commit()
 
     def _observe(self, run_id: str, kind: str, payload: dict[str, object]) -> None:
+        if "run_id" in payload and payload["run_id"] != run_id:
+            raise GuardError("supervisor observation execution ownership mismatch")
         payload = {**payload, "run_id": run_id}
         run = self.store.load_execution(run_id)
         chain = self.store.audit_chain(run["session_id"])
@@ -221,6 +223,11 @@ class ExecutionSupervisor:
             event = events.get(row["event_id"])
             if record_hash(payload) != row["payload_hash"] or event is None or event.payload_hash != row["payload_hash"] or event.event_type != row["kind"]:
                 raise GuardError("supervisor observation integrity mismatch")
+            # The SQL owner is an index, not authority. Ownership comes from the
+            # payload protected by the audit hash and must match both the row
+            # and the requested execution before any consumer sees the data.
+            if not isinstance(payload, dict) or payload.get("run_id") != row["run_id"] or row["run_id"] != run_id:
+                raise GuardError("supervisor observation execution ownership mismatch")
             result.append({"kind": row["kind"], "payload": payload})
         return result
 

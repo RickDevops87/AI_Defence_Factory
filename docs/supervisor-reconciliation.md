@@ -49,6 +49,19 @@ by PID alone. Signal targets must match the complete saved OS identity and belon
 to a private process group/session whose leader is the recorded PID. Group
 members must belong to that session and not predate its leader.
 
+Observation ownership is also an integrity boundary. The SQL `run_id` column is
+an index, not authority: every observation lookup requires the requested run ID,
+the row's owner, and the `run_id` in the verified, audit-hashed payload to agree.
+Column-only reassignment is rejected even when the audit chain remains valid.
+This applies to all observation kinds, including identity, termination intent,
+termination observation, and exit observation. The writer rejects a supplied
+payload that names a different run rather than silently relabeling it.
+
+An ownership mismatch blocks lookup, restart reconciliation and startup before
+process inspection or signaling; it does not hand the affected run to recovery
+using another execution's identity. The unresolved execution continues to block
+new launches pending explicit operator review of the corrupt record.
+
 ## Restart
 
 Construction takes a single-supervisor file lock and reconciles all nonterminal

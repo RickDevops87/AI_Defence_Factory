@@ -360,6 +360,95 @@ def test_tampered_process_identity_fails_before_signaling(tmp_path, worker):
     supervisor.close()
 
 
+@pytest.mark.parametrize("kind", [
+    "supervisor_identity_verified",
+    "supervisor_termination_requested",
+    "supervisor_termination_observed",
+    "supervisor_exit_observed",
+])
+def test_column_only_observation_reassignment_rejected_before_reconciliation(tmp_path, monkeypatch, kind):
+    db, session = running_store(tmp_path / "control.sqlite")
+    supervisor = ExecutionSupervisor(db)
+    try:
+        prepare(supervisor, session, "run-a")
+        # Authored synthetic lifecycle data: impossible boot identity ensures
+        # the QC reproduction requires no destructive wrong-process signal.
+        payload = {
+            "boot_id": "deliberately-old-boot", "pid": 999999, "pgid": 999999,
+            "session_id": 999999, "start_ticks": 1, "launcher_id": "fixture-worker",
+            "launcher_hash": HASH_B, "launched_argv_hash": argv_hash(("fixture-worker",)),
+        }
+        if kind == "supervisor_termination_requested":
+            payload["signal"] = "SIGKILL"
+        elif kind == "supervisor_termination_observed":
+            payload.update({"pids": [999999], "signal": "SIGKILL"})
+        elif kind == "supervisor_exit_observed":
+            payload.update({"exit_code": 0, "timed_out": False, "stdout_hash": HASH_B, "stderr_hash": HASH_B})
+        with db.transaction():
+            supervisor._observe("run-a", kind, payload)
+        assert supervisor.observations("run-a")[0]["payload"]["run_id"] == "run-a"
+        assert db.recover_incomplete(run_ids=["run-a"]) == ["run-a"]
+        prepare(supervisor, session, "run-b", "grant-b", "lease-b")
+        assert supervisor.observations("run-b") == []
+        row_before = dict(db.connection.execute(
+            "SELECT * FROM supervisor_observations WHERE run_id = ? AND kind = ?", ("run-a", kind)
+        ).fetchone())
+        event_before = db.audit_chain(session["session_id"]).events
+        # Precisely the independent QC mutation: only the ownership column.
+        db.connection.execute("UPDATE supervisor_observations SET run_id = ? WHERE event_id = ?",
+                              ("run-b", row_before["event_id"]))
+        db.connection.commit()
+        row_after = dict(db.connection.execute(
+            "SELECT * FROM supervisor_observations WHERE event_id = ?", (row_before["event_id"],)
+        ).fetchone())
+        assert row_after == {**row_before, "run_id": "run-b"}
+        assert db.audit_chain(session["session_id"]).events == event_before
+        db.audit_chain(session["session_id"]).verify()
+
+        def forbidden(*args, **kwargs):
+            pytest.fail("reassigned observation must not authorize OS inspection or signaling")
+
+        monkeypatch.setattr(supervisor.processes, "boot_id", forbidden)
+        monkeypatch.setattr(supervisor.processes, "read", forbidden)
+        monkeypatch.setattr(supervisor.processes, "group", forbidden)
+        monkeypatch.setattr(supervisor.processes, "terminate", forbidden)
+        monkeypatch.setattr(os, "killpg", forbidden)
+        monkeypatch.setattr(signal, "pidfd_send_signal", forbidden)
+        with pytest.raises(GuardError, match="execution ownership mismatch"):
+            supervisor.observations("run-b")
+        with pytest.raises(GuardError, match="execution ownership mismatch"):
+            supervisor.reconcile()
+        assert db.load_execution("run-b")["status"] == "prepared"
+        assert db.load_execution("run-a")["status"] == "recovery_required"
+        assert db.audit_chain(session["session_id"]).events == event_before
+        with pytest.raises(GuardError, match="unreconciled"):
+            prepare(supervisor, session, "run-c", "grant-c", "lease-c")
+        # Startup uses the same guard; it cannot consume reassigned identity.
+        supervisor.close()
+        with pytest.raises(GuardError, match="execution ownership mismatch"):
+            ExecutionSupervisor(db, processes=supervisor.processes)
+        assert db.load_execution("run-b")["status"] == "prepared"
+    finally:
+        supervisor.close()
+        db.close()
+
+
+def test_observation_writer_rejects_contradictory_embedded_run_id(tmp_path):
+    db, session = running_store(tmp_path / "control.sqlite")
+    supervisor = ExecutionSupervisor(db)
+    try:
+        prepare(supervisor, session, "run-a")
+        count = len(db.audit_chain(session["session_id"]).events)
+        with pytest.raises(GuardError, match="execution ownership mismatch"):
+            with db.transaction():
+                supervisor._observe("run-a", "supervisor_exit_observed", {"run_id": "run-b", "exit_code": 0})
+        assert supervisor.observations("run-a") == []
+        assert len(db.audit_chain(session["session_id"]).events) == count
+    finally:
+        supervisor.close()
+        db.close()
+
+
 def test_running_without_identity_fails_closed(tmp_path):
     db, session = running_store(tmp_path / "control.sqlite")
     supervisor = ExecutionSupervisor(db)
