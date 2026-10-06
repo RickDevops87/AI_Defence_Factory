@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/event.v1.json",
+  "title": "Secure Harness Audit Event",
+  "type": "object",
+    "required": ["schema_version", "event_id", "session_id", "sequence", "occurred_at", "event_type", "actor", "payload_hash"],
+  "properties": {
+    "schema_version": {"const": "event.v1"},
+    "event_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 0},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "event_type": {"enum": ["session_created", "authorization_granted", "provenance_bound", "state_changed", "tool_requested", "tool_granted", "tool_denied", "approval_requested", "approval_decided", "artifact_created", "drift_detected", "fallback_declared", "human_verification_recorded", "session_finished", "execution_receipt_created", "execution_recovery_required"]},
+    "actor": {"type": "string", "minLength": 1},
+    "payload_hash": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "previous_event_hash": {"type": ["string", "null"]},
+    "approval_ref": {"type": ["string", "null"]},
+    "evidence_ref": {"type": ["string", "null"]},
+    "receipt_ref": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"event_type": {"const": "artifact_created"}}},
+      "then": {"required": ["evidence_ref"]}
+    },
+    {
+      "if": {"properties": {"event_type": {"const": "execution_receipt_created"}}},
+      "then": {"required": ["receipt_ref"]}
+    }
+  ],
+  "additionalProperties": false
+}

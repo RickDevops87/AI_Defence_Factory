@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/policy.v1.json",
+  "title": "Secure Harness Policy",
+  "type": "object",
+  "required": [
+    "schema_version", "policy_id", "version", "target_id", "allowed_tools",
+    "allowed_scopes", "network", "credential_access", "retention_days"
+  ],
+  "properties": {
+    "schema_version": {"const": "policy.v1"},
+    "policy_id": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "minLength": 1},
+    "target_id": {"type": "string", "minLength": 1},
+    "allowed_tools": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "allowed_scopes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "network": {"enum": ["none", "allowlisted", "unrestricted"]},
+    "credential_access": {"enum": ["denied", "proxy_only"]},
+    "retention_days": {"type": "integer", "minimum": 1},
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": false
+}

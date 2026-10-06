@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/worker-identity.v1.json",
+  "title": "Worker Identity",
+  "type": "object",
+  "required": ["schema_version", "worker_id", "session_id", "role_id", "environment_id", "identity_hash", "status"],
+  "properties": {
+    "schema_version": {"const": "worker-identity.v1"},
+    "worker_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "role_id": {"type": "string", "minLength": 1},
+    "environment_id": {"type": "string", "minLength": 1},
+    "identity_hash": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "status": {"enum": ["registered", "active", "revoked", "expired"]}
+  },
+  "additionalProperties": false
+}

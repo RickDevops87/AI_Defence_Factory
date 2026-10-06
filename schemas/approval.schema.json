@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/approval.v1.json",
+  "title": "Secure Harness Approval",
+  "type": "object",
+  "required": ["schema_version", "approval_id", "session_id", "requested_action", "scope", "status", "requested_at"],
+  "properties": {
+    "schema_version": {"const": "approval.v1"},
+    "approval_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "requested_action": {"enum": ["network_access", "credential_access", "state_change", "external_write", "deployment_verification", "human_verification"]},
+    "scope": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "status": {"enum": ["requested", "approved", "denied", "expired", "consumed"]},
+    "requested_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": ["string", "null"], "format": "date-time"},
+    "operator_id": {"type": ["string", "null"]},
+    "decision_reason": {"type": ["string", "null"]}
+  },
+  "additionalProperties": false
+}

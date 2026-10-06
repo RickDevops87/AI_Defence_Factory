@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/finding.v1.json",
+  "title": "Security Finding",
+  "type": "object",
+  "required": ["schema_version", "finding_id", "session_id", "title", "status", "confidence", "evidence_refs"],
+  "properties": {
+    "schema_version": {"const": "finding.v1"},
+    "finding_id": {"type": "string", "pattern": "^F[0-9]{1,12}$"},
+    "session_id": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "severity": {"enum": ["critical", "high", "medium", "low", "unknown"]},
+    "status": {"enum": ["candidate", "confirmed", "disproved", "inconclusive", "blocked", "failed", "fixed", "still_vulnerable"]},
+    "confidence": {"enum": ["low", "medium", "high"]},
+    "evidence_refs": {"type": "array", "items": {"type": "string"}},
+    "validation_evidence_ref": {"type": ["string", "null"]},
+    "human_verification_ref": {"type": ["string", "null"]},
+    "affected_paths": {"type": "array", "items": {"type": "string"}},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

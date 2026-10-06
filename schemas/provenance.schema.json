@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/provenance.v1.json",
+  "title": "Agent Provenance Manifest",
+  "type": "object",
+  "required": ["schema_version", "manifest_id", "session_id", "agent_role_id", "base_model_id", "provider", "system_policy_hash", "doctrine_version", "skill_set_hash", "tool_manifest_hash", "memory_context_source_set", "session_parent", "lineage", "operator_authorization", "canonical_hash"],
+  "properties": {
+    "schema_version": {"const": "provenance.v1"},
+    "manifest_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "agent_role_id": {"type": "string", "minLength": 1},
+    "base_model_id": {"type": "string", "minLength": 1},
+    "provider": {"type": "string", "minLength": 1},
+    "system_policy_hash": {"$ref": "#/$defs/hash"},
+    "doctrine_version": {"type": "string", "minLength": 1},
+    "skill_set_hash": {"$ref": "#/$defs/hash"},
+    "tool_manifest_hash": {"$ref": "#/$defs/hash"},
+    "memory_context_source_set": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+    "session_parent": {"type": ["string", "null"]},
+    "lineage": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "operator_authorization": {"$ref": "#/$defs/authorization"},
+    "baseline_manifest_hash": {"type": ["string", "null"]},
+    "canonical_hash": {"$ref": "#/$defs/hash"},
+    "signature": {"type": ["string", "null"]}
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "source": {"type": "object", "required": ["source_id", "kind", "hash", "trust"], "properties": {"source_id": {"type": "string"}, "kind": {"enum": ["memory", "retrieval", "repository_instruction", "scanner_output", "operator_input", "external_document"]}, "hash": {"$ref": "#/$defs/hash"}, "trust": {"enum": ["trusted", "untrusted", "mixed"]}}, "additionalProperties": false},
+    "authorization": {"type": "object", "required": ["operator_id", "scope", "issued_at", "expires_at", "approval_ref"], "properties": {"operator_id": {"type": "string"}, "scope": {"type": "array", "items": {"type": "string"}}, "issued_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "approval_ref": {"type": "string"}}, "additionalProperties": false}
+  },
+  "additionalProperties": false
+}

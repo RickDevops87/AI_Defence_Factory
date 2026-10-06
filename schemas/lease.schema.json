@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.example/schemas/lease.v1.json",
+  "title": "Worker Lease",
+  "type": "object",
+  "required": ["schema_version", "lease_id", "session_id", "worker_id", "issued_at", "expires_at", "status"],
+  "properties": {
+    "schema_version": {"const": "lease.v1"},
+    "lease_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "worker_id": {"type": "string", "minLength": 1},
+    "issued_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "status": {"enum": ["active", "released", "expired", "revoked"]},
+    "heartbeat": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}
