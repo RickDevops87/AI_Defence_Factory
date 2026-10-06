@@ -34,7 +34,7 @@ def file_hash(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def context(tmp_path, *, script, store_tool_version=None, timeout_seconds=30.0, executable_path=None):
+def context(tmp_path, *, script, store_tool_version=None, timeout_seconds=30.0, executable_path=None, session_id="session-1"):
     target = tmp_path / "target"
     target.mkdir()
     executable = Path(executable_path or sys.executable).resolve()
@@ -49,22 +49,22 @@ def context(tmp_path, *, script, store_tool_version=None, timeout_seconds=30.0, 
         env_allowlist=frozenset({"LC_ALL"}),
         timeout_seconds=timeout_seconds,
     )
-    worker = Worker("worker-1", "session-1", "env-1", "scanner", HASH_A)
+    worker = Worker("worker-1", session_id, "env-1", "scanner", HASH_A)
     env = {"LC_ALL": "C"}
     argv = manifest.render_argv(target)
     tool = ToolBinding("fixture-scanner", version, HASH_B)
     store = EvidenceStore(
-        session_id="session-1",
+        session_id=session_id,
         target_id="target-1",
         target_revision="commit-abc",
-        provenance=ProvenanceBinding("manifest-1", "session-1", HASH_A),
+        provenance=ProvenanceBinding("manifest-1", session_id, HASH_A),
         tools=(tool,),
-        audit_chain=AuditChain("session-1"),
+        audit_chain=AuditChain(session_id),
         now=NOW,
     )
     grant = Grant(
         "grant-1",
-        "session-1",
+        session_id,
         worker.worker_id,
         manifest.tool_id,
         frozenset({f"repo:{target.resolve()}"}),
@@ -72,7 +72,7 @@ def context(tmp_path, *, script, store_tool_version=None, timeout_seconds=30.0, 
         NOW + timedelta(minutes=5),
         provenance_hash=HASH_A,
     )
-    lease = Lease("lease-1", "session-1", worker.worker_id, NOW + timedelta(minutes=5))
+    lease = Lease("lease-1", session_id, worker.worker_id, NOW + timedelta(minutes=5))
     adapter = ScannerAdapter(
         manifest=manifest,
         evidence_store=store,
@@ -117,7 +117,7 @@ def test_production_bwrap_launcher_command_contract_is_exact(tmp_path):
     )
 
     assert command == expected
-    assert command[0].endswith("bwrap")
+    assert command[4].endswith("bwrap")
     assert "--unshare-net" in command
     assert "--unshare-pid" in command
     assert "--cap-drop" in command
@@ -125,22 +125,11 @@ def test_production_bwrap_launcher_command_contract_is_exact(tmp_path):
 
 
 def test_real_production_bwrap_scanner_loads_seccomp_and_records_runtime_receipt(tmp_path):
+    from tests.test_supervisor import durable_scanner
     executable = Path("/usr/bin/python3")
     if not executable.is_file() or not shutil.which("bwrap"):
         pytest.skip("production bwrap fixture is unavailable")
-    adapter, request, store, target, manifest = context(
-        tmp_path,
-        script="print('{}')",
-        executable_path=executable,
-    )
-    manifest = replace(manifest, require_seccomp=True)
-    production = ScannerAdapter(
-        manifest=manifest,
-        evidence_store=store,
-        authorized_target=target,
-        launcher=linux_bwrap_scanner_binding(target),
-        now=NOW,
-    )
+    production, request, store, supervisor = durable_scanner(tmp_path, script="print('{}')")
 
     result = production.run(request)
 
@@ -150,6 +139,8 @@ def test_real_production_bwrap_scanner_loads_seccomp_and_records_runtime_receipt
     assert result.receipt.seccomp_mode == 2
     assert result.exit_code == 0
     store.verify()
+    assert supervisor.store.load_execution(request.evidence_id)["status"] == "completed"
+    supervisor.close()
 
 
 def test_scanner_policy_can_require_seccomp_without_silently_downgrading(tmp_path):

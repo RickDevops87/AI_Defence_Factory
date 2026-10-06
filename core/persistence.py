@@ -119,12 +119,22 @@ class SQLiteControlPlane:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
+        # Allow supervisor operations to include the accepted state transitions
+        # in a larger transaction without splitting their audit/state commit.
+        savepoint = f"nested_{uuid.uuid4().hex}" if self.connection.in_transaction else None
         try:
-            self.connection.execute("BEGIN IMMEDIATE")
+            self.connection.execute(f"SAVEPOINT {savepoint}" if savepoint else "BEGIN IMMEDIATE")
             yield self.connection
-            self.connection.commit()
+            if savepoint:
+                self.connection.execute(f"RELEASE {savepoint}")
+            else:
+                self.connection.commit()
         except BaseException:
-            self.connection.rollback()
+            if savepoint:
+                self.connection.execute(f"ROLLBACK TO {savepoint}")
+                self.connection.execute(f"RELEASE {savepoint}")
+            else:
+                self.connection.rollback()
             raise
 
     def create_session(
@@ -393,7 +403,7 @@ class SQLiteControlPlane:
             "failure_reason": row["failure_reason"],
         }
 
-    def recover_incomplete(self, *, actor: str = "supervisor", now: str | None = None) -> list[str]:
+    def recover_incomplete(self, *, actor: str = "supervisor", now: str | None = None, run_ids: list[str] | None = None) -> list[str]:
         timestamp = now or datetime.now(timezone.utc).isoformat()
         recovered: list[str] = []
         with self.transaction() as connection:
@@ -402,6 +412,8 @@ class SQLiteControlPlane:
             ).fetchall()
             for row in rows:
                 run_id = row["run_id"]
+                if run_ids is not None and run_id not in run_ids:
+                    continue
                 session_id = row["session_id"]
                 chain = self.audit_chain(session_id)
                 event = chain.append(

@@ -38,6 +38,15 @@ EVENT_TYPES = frozenset(
         "session_finished",
         "execution_receipt_created",
         "execution_recovery_required",
+        "supervisor_process_started",
+        "supervisor_identity_verified",
+        "supervisor_exit_observed",
+        "supervisor_reconciliation",
+        "supervisor_identity_mismatch",
+        "supervisor_termination_observed",
+        "supervisor_termination_requested",
+        "supervisor_reconciliation_blocked",
+        "supervisor_recovery_handoff",
     }
 )
 
@@ -262,3 +271,11 @@ class AuditChain:
             session_id=self._session_id,
             expected_tip=expected_tip,
         )
+
+    def synchronize(self, authoritative: "AuditChain") -> None:
+        """Extend a local mirror only from a verified, compatible durable chain."""
+        authoritative.verify()
+        self.verify()
+        if self.session_id != authoritative.session_id or authoritative.events[:len(self.events)] != self.events:
+            raise GuardError("audit mirror conflicts with durable chain")
+        self._events = authoritative.events

@@ -10,7 +10,7 @@
     "session_id": {"type": "string", "minLength": 1},
     "sequence": {"type": "integer", "minimum": 0},
     "occurred_at": {"type": "string", "format": "date-time"},
-    "event_type": {"enum": ["session_created", "authorization_granted", "provenance_bound", "state_changed", "tool_requested", "tool_granted", "tool_denied", "approval_requested", "approval_decided", "artifact_created", "drift_detected", "fallback_declared", "human_verification_recorded", "session_finished", "execution_receipt_created", "execution_recovery_required"]},
+    "event_type": {"enum": ["session_created", "authorization_granted", "provenance_bound", "state_changed", "tool_requested", "tool_granted", "tool_denied", "approval_requested", "approval_decided", "artifact_created", "drift_detected", "fallback_declared", "human_verification_recorded", "session_finished", "execution_receipt_created", "execution_recovery_required", "supervisor_process_started", "supervisor_identity_verified", "supervisor_exit_observed", "supervisor_reconciliation", "supervisor_identity_mismatch", "supervisor_termination_requested", "supervisor_termination_observed", "supervisor_reconciliation_blocked", "supervisor_recovery_handoff"]},
     "actor": {"type": "string", "minLength": 1},
     "payload_hash": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
     "previous_event_hash": {"type": ["string", "null"]},

@@ -7,12 +7,9 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import shutil
-import signal
-import time
 from typing import Callable, Mapping, Sequence
 
 from .authorization import Grant, Lease, Worker, authorize_tool_call
@@ -21,6 +18,7 @@ from .evidence import EvidenceArtifact, EvidenceStore, ToolBinding
 from .receipt import ExecutionReceipt, ReceiptLedger
 from .seccomp import SeccompProfile, default_profile
 from .state_machine import GuardError
+from .supervisor import ExecutionSupervisor, parent_death_command
 
 
 def _hash_file(path: Path) -> str:
@@ -185,7 +183,7 @@ def linux_bwrap_scanner_command(
         seccomp_profile_hash or "none",
         *translated,
     ])
-    return tuple(prefix)
+    return parent_death_command(tuple(prefix))
 
 
 def linux_bwrap_scanner_binding(target: Path, *, bwrap: str | Path | None = None) -> LauncherBinding:
@@ -257,6 +255,7 @@ class ScannerAdapter:
         popen: Callable[..., subprocess.Popen[bytes]] = subprocess.Popen,
         allow_test_launcher: bool = False,
         clock: Callable[[], datetime] | None = None,
+        supervisor: ExecutionSupervisor | None = None,
     ) -> None:
         self.manifest = manifest
         self.evidence_store = evidence_store
@@ -266,6 +265,7 @@ class ScannerAdapter:
             raise GuardError("provide either a fixed test time or a live scanner clock")
         self._clock = (lambda: now) if now is not None else (clock or (lambda: datetime.now(timezone.utc)))
         self.popen = popen
+        self.supervisor = supervisor
         self.allow_test_launcher = allow_test_launcher
         self._consumed_grants: set[str] = set()
         self.receipts = ReceiptLedger(evidence_store.audit_chain)
@@ -293,49 +293,33 @@ class ScannerAdapter:
                 self.launcher.seccomp_profile.verify_fd(fd)
 
         self._consumed_grants.add(request.grant.grant_id)
-        started_at = self.now.isoformat()
         command = self.launcher.launch(request.argv)
         self._validate_launched_command(command, request.argv, target)
-        stdout = b""
-        stderr = b""
-        exit_code: int | None = None
-        timed_out = False
-        execution_error: str | None = None
-        process = None
-        seccomp_mode: int | None = None
-
-        try:
-            process = self.popen(
-                command,
-                cwd=str(target),
-                env=dict(request.env),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                shell=False,
-                start_new_session=True,
-                close_fds=True,
-                pass_fds=self.launcher.pass_fds,
-            )
-            seccomp_mode = (
-                self._read_seccomp_mode(process.pid)
-                if self.launcher.seccomp_profile is not None
-                else None
-            )
-            try:
-                stdout, stderr = process.communicate(timeout=self.manifest_timeout())
-                exit_code = process.returncode
-            except subprocess.TimeoutExpired as exc:
-                timed_out = True
-                stdout = exc.output or b""
-                stderr = exc.stderr or b""
-                self._kill_process_group(process)
-                tail_stdout, tail_stderr = process.communicate()
-                stdout += tail_stdout
-                stderr += tail_stderr
-                exit_code = process.returncode
-        except OSError as exc:
-            execution_error = f"scanner process failed to start: {exc}"
+        if self.popen is not subprocess.Popen:
+            raise GuardError("scanner cannot replace supervisor process creation")
+        supervisor = self.supervisor
+        if supervisor is None:
+            if not (self.allow_test_launcher and self.launcher.test_double):
+                raise GuardError("production scanner requires a durable execution supervisor")
+            supervisor = ExecutionSupervisor(None, test_mode=True)
+        if not self.launcher.test_double and supervisor.test_mode:
+            raise GuardError("production scanner cannot use a test supervisor")
+        run_id = request.run_id or request.evidence_id
+        supervisor.prepare(
+            run_id=run_id, session_id=self.evidence_store.session_id,
+            target_revision=self.evidence_store.target_revision, manifest_hash=self.manifest.manifest_hash,
+            capability_grant_id=request.grant.grant_id, lease_id=request.lease.lease_id,
+        )
+        observed = supervisor.execute(run_id=run_id, command=command, cwd=target, env=dict(request.env),
+                                      launcher=self.launcher, requested_argv=request.argv, timeout=self.manifest_timeout(),
+                                      authority=request, tool_id=self.manifest.tool_id)
+        stdout, stderr = observed.stdout, observed.stderr
+        exit_code, timed_out = observed.exit_code, observed.timed_out
+        started_at, finished_at = observed.started_at, observed.finished_at
+        execution_error = observed.error
+        seccomp_mode = None
+        if supervisor.store is not None:
+            self.evidence_store.audit_chain.synchronize(supervisor.store.audit_chain(self.evidence_store.session_id))
 
         try:
             result_file = self._read_result_file(request.output_path, target)
@@ -375,6 +359,7 @@ class ScannerAdapter:
             "exit_code": exit_code,
             "timed_out": timed_out,
             "seccomp_mode": seccomp_mode,
+            "process_identity": observed.identity,
             "stdout_base64": base64.b64encode(stdout).decode("ascii"),
             "stderr_base64": base64.b64encode(stderr).decode("ascii"),
             "result_file_base64": (
@@ -394,7 +379,6 @@ class ScannerAdapter:
         run_id = request.run_id or request.evidence_id
         receipt_id = f"execution-receipt:{run_id}"
         receipt_event_ref = f"execution-receipt-created:{run_id}"
-        finished_at = self.now.isoformat()
         exit_state = self._exit_state(
             exit_code=exit_code,
             timed_out=timed_out,
@@ -452,6 +436,8 @@ class ScannerAdapter:
                 occurred_at=finished_at,
             )
             receipt = replace(receipt, audit_event_hash=event.event_hash)
+            supervisor.commit(run_id, artifact=artifact, content=report_bytes, receipt=receipt,
+                              chain=self.evidence_store.audit_chain)
             self.receipts.accept(receipt)
         return ScannerResult(
             status=status,
@@ -467,34 +453,6 @@ class ScannerAdapter:
 
     def manifest_timeout(self) -> float:
         return self.manifest.timeout_seconds
-
-    @staticmethod
-    def _read_seccomp_mode(pid: int) -> int | None:
-        observed: int | None = None
-        for _ in range(50):
-            try:
-                status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
-            except OSError:
-                time.sleep(0.001)
-                continue
-            for line in status.splitlines():
-                if line.startswith("Seccomp:"):
-                    try:
-                        observed = int(line.split(":", 1)[1].strip())
-                        if observed == 2:
-                            return observed
-                    except ValueError:
-                        return None
-                    break
-            time.sleep(0.001)
-        return observed
-
-    @staticmethod
-    def _kill_process_group(process: subprocess.Popen[bytes]) -> None:
-        try:
-            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-        except (AttributeError, OSError, ProcessLookupError):
-            process.kill()
 
     def _validate_request(self, request: ScannerRequest, target: Path) -> None:
         if request.worker.session_id != self.evidence_store.session_id:
@@ -565,7 +523,7 @@ class ScannerAdapter:
             )
             if command != expected:
                 raise GuardError("bubblewrap launcher substituted its isolation policy or command")
-            if _hash_file(Path(command[0])) != self.launcher.identity_hash:
+            if _hash_file(Path(command[4])) != self.launcher.identity_hash:
                 raise GuardError("bubblewrap executable hash does not match its identity")
             return
         raise GuardError("untrusted launcher identity")

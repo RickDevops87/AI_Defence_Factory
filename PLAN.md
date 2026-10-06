@@ -237,8 +237,11 @@ requires the trusted profile bytes, a passed profile FD, an exact `--seccomp FD`
 command, and an in-sandbox `Seccomp: 2` observation before evidence acceptance.
 Crash/restart recovery and durable supervisor-owned execution transactions now
 record interrupted runs as `recovery_required` and roll back injected failures;
-full supervisor restart/reconciliation integration remains Phase 0 work. No model
-or broad scanner integration is authorized by this checkpoint.
+the local supervisor now binds real process identity, observes exit, and performs
+fail-closed restart reconciliation before a recovery handoff. Production scanner
+outputs and receipts are durably committed against that observation. See
+`docs/supervisor-reconciliation.md` for the exact boundary and QC targets. No
+model or broad scanner integration is authorized by this checkpoint.
 
 ### Phase 1 — deterministic scanner runner
 

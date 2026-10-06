@@ -73,6 +73,8 @@ The durable Phase 0 control plane and containment proof are documented in
 [`docs/isolation-proof.md`](docs/isolation-proof.md).
 Crash/restart and interrupted-execution handling is documented in
 [`docs/recovery.md`](docs/recovery.md).
+Production process ownership and fail-closed restart inspection are documented
+in [`docs/supervisor-reconciliation.md`](docs/supervisor-reconciliation.md).
 
 The orchestration layer will follow a Claude-harness-style structure: a
 supervisor starts bounded sessions, skills describe repeatable workflows,

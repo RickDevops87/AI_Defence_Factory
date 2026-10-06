@@ -25,3 +25,9 @@ orphaning an audit transition.
 
 This layer records execution recovery state; it does not infer that a process
 completed merely because a worker disappeared.
+
+Production process inspection, verified group termination and transactional
+handoff into this recovery flow are provided by
+[`supervisor-reconciliation.md`](supervisor-reconciliation.md). The existing
+recovery semantics are preserved; a supervisor narrows a handoff to the run whose
+OS identity/containment has been reconciled.
