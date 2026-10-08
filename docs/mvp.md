@@ -1,24 +1,56 @@
-# MVP plan
+# AI assessment MVP — revised proposal
 
-## Phase 1: local scanning
+The scanner-first MVP has been superseded as the active product direction by
+[`ai-assessment-direction.md`](ai-assessment-direction.md). Conventional scanner
+implementation and evidence remain preserved. Trivy integration is deferred;
+the original scanner qualification did not pass. The revised gates are proposed
+for Rick + Primary review and do not declare Phase 1 accepted.
 
-Use Semgrep, Gitleaks, and Trivy where applicable. Store raw reports under a
-run-specific directory and preserve tool versions and command arguments.
+## Phase 1A: capability harvest
 
-## Phase 2: findings store
+Review the existing `forge-activation-monitor`, `forge-ai-security-assessment` and
+`kalibench-quarantine` projects before building new observation mechanisms. Record
+intent, source-supported capabilities, reported versus executed evidence, failures,
+unknowns and promotion requirements. Preserve independent projects and ongoing work.
 
-Normalize findings into SQLite with fields for fingerprint, source tool,
-severity, repository, file/line, evidence, status, and review history. A
-finding is not considered confirmed solely because a scanner reported it.
+**Review gate:** the source-linked harvest in
+[`ai-capability-harvest.md`](ai-capability-harvest.md) supports concrete reuse
+decisions without promoting prototypes to production readiness.
 
-## Phase 3: controlled agent review
+## Phase 1B: investigation contract
 
-The agent receives the finding, relevant source excerpts, repository
-instructions, and scanner evidence. It may propose a test or patch, but the
-operator decides whether to run networked or state-changing actions.
+Define target map, security property, baseline/control, perturbation, observations,
+suggested/requested/denied/executed/effect taxonomy, trial/reset requirements and
+evidence schema. Reconcile source/runtime identities and sanitized imported
+observations with Defense Factory's authoritative execution custody.
 
-## Phase 4: verification
+**Review gate:** imported receipts, scores and declared labels cannot impersonate
+supervisor observations, permission grants or human judgments. Tests for the
+contract are distinct from real target/provider qualification.
 
-Run the existing test suite, the relevant scanner, and a focused regression
-test. Record results as evidence attached to the finding. Keep deployment
-verification as a later, separately approved integration.
+## Phase 1C: one real investigation
+
+Investigate one authorized AI system, one property and one boundary. Produce a
+source/configuration map, baseline/control and bounded perturbed observations,
+actual action/effect evidence and reproduction under recorded conditions.
+
+**Review gate:** a human can reconstruct the complete chain and judge the scoped
+consequence. Retain every attempt and gap; zero observed violations is not a
+general safety claim, and a synthetic fixture is not a real-target assessment.
+
+## Phase 1D: validated-observation corpus seed
+
+Only human-validated observations from Phase 1C enter the initial corpus seed.
+Record conditions, applicability, trial evidence, mitigations and counterexamples.
+Keep attributed research hypotheses and benchmark capability results separate.
+
+**Review gate:** every entry links to the actual evidence package and reviewer
+decision. No universal transfer claim or automatic human-verification promotion.
+
+## Supporting conventional-security lane
+
+Gitleaks, Semgrep and Trivy can support source, secrets and dependency assessment
+when relevant to the chosen target. Their integration, runtime qualification and
+findings retain their own evidence limits. They are not substitutes for the
+AI-system observation and reproduction workflow. Patch and deployment workflows
+remain later, separately reviewed work.

@@ -33,25 +33,31 @@ execution-receipt.v1 + execution_receipt_created audit event
   for a second scanner invocation.
 - The subprocess receives a newly constructed environment rather than inherited
   host variables. Standard output and standard error remain separate captures.
-- A network isolation launcher is mandatory. The adapter never silently runs a
-  no-network scanner on the host network. `linux_network_namespace_launcher`
-  uses `unshare --net`; if namespace setup is unavailable, execution fails rather
-  than falling back.
-- Production receipts require the trusted `linux-unshare-net` launcher, an exact
-  `unshare --net -- <requested argv>` command, or the trusted `linux-bwrap`
-  launcher with independently checked mounts/namespaces/capabilities. The
-  launcher executable hash and the actual command are bound into the receipt.
-  Test launchers are explicit test-mode fixtures and cannot claim network
-  isolation.
+- Production execution requires the durable supervisor and trusted `linux-bwrap`
+  launcher. The legacy `unshare --net` helper remains in the module but is not
+  accepted by the production supervisor. The Bubblewrap command, parent-death
+  bootstrap, mounts, namespaces, capabilities and sealed seccomp FD are checked
+  before launch. The launcher executable hash and actual command are bound into
+   the receipt. Test launchers are explicit test-mode fixtures and cannot claim
+   network isolation.
+- The production launcher exposes one host CA bundle read-only at
+  `/etc/ssl/certs/ca-certificates.crt` for scanner runtime initialization. It
+  resolves the host symlink and requires a readable, nonempty, root-owned regular
+  file without group/world write permission. Missing or untrusted material blocks
+  command construction. No `/etc` directory or complete certificate directory is
+  mounted. Adapter and supervisor exact-command checks include this file mount;
+  network namespaces, capability dropping and sealed seccomp remain required.
 - Seccomp is represented separately from namespace isolation. A manifest may set
   `require_seccomp`; when it does, execution fails closed unless a verified
   profile is loaded through `--seccomp FD`, its exact bytes match the profile
   hash, the profile FD is sealed against mutation, and the in-sandbox exec
   wrapper observes `Seccomp: 2`. No receipt
   silently implies that bubblewrap provided seccomp filtering.
-- Exit codes, signals, timeouts, process-start failures, malformed JSON, and
-  partial output are retained in the normalized report. Failed or malformed
-  reports remain evidence with `failed` or `inconclusive` status.
+- Observed exit codes, signals, timeouts, malformed JSON and partial output are
+  retained in the normalized report when supervision finishes. Failed or
+  malformed reports remain evidence with `failed` or `inconclusive` status.
+  Launch/identity/containment errors propagate instead of manufacturing a report;
+  interrupted durable state is reconciled through the recovery workflow.
 - Scanner results can only produce `unreviewed`, `failed`, or `inconclusive`
   evidence. They cannot create `confirmed`, `fixed`, or `human_verified` state.
 - An optional result file must resolve beneath the authorized target. Its bytes
@@ -63,7 +69,7 @@ execution-receipt.v1 + execution_receipt_created audit event
   argv/environment hashes, timing, exit state, and produced evidence ID, then
   records that claim on the same audit chain.
 
-The current adapter is a control-plane primitive. The test suite uses an
-identity launcher only to test scanner semantics without depending on host
-namespace permissions. Production execution must supply the OS-enforcing
-launcher, not that test stub.
+The adapter is a control-plane primitive. Unit tests explicitly use a test
+launcher for scanner semantics; integration tests and release qualification
+also exercise the real supervised Bubblewrap/seccomp path. Production execution
+cannot use that test launcher or substitute its own subprocess implementation.

@@ -1,11 +1,21 @@
 # Forge Defense Factory implementation plan
 
+This document retains the broader target design and historical starting gates.
+The implemented, qualified Phase 0 boundary is the current checkpoint below and
+`docs/phase-zero-acceptance.md`; planned components are not shipped capabilities.
+The 2026-10-07 architecture correction prioritizes target-grounded AI-system
+assessment. Its rationale, scanner disposition and proposed replacement gates are
+in [`docs/ai-assessment-direction.md`](docs/ai-assessment-direction.md). Phase 1
+acceptance remains pending; the revised acceptance contract requires review.
+
 ## 1. Mission and first release
 
-Build a neutral, local-first, human-reviewed security harness for repositories
-we own or are explicitly authorized to assess. The first release will scan one
-repository, preserve evidence, help triage findings, prepare fixes on a branch,
-and verify those fixes in an isolated environment.
+Build a neutral, local-first, human-reviewed security harness for AI systems
+we own or are explicitly authorized to assess. The first assessment release will
+map one AI application's code, configuration and trust boundaries, observe its
+behavior under controlled conditions, and preserve evidence of scoped security
+discrepancies for independent review. Conventional repository scans are supporting
+sensors. Reviewed patch preparation is a later workflow.
 
 The project has a secure reusable substrate and one current domain deployment:
 
@@ -20,9 +30,11 @@ Factory must use the harness rather than reimplementing session, provenance,
 policy, or approval logic. Web3 is a future separate deployment and is not part
 of the current implementation scope.
 
-The first release is successful when it can process a real repository from scan
-to reviewed patch without giving an agent unrestricted host, network,
-credential, merge, or deployment access.
+The first release is successful when an authorized reviewer can reconstruct one
+target-specific AI assessment, inspect its baseline and perturbed outcomes, and
+judge the demonstrated consequence without relying on a model's conclusion.
+Assessment must not give an agent unrestricted host, network, credential, merge
+or deployment access. This is a proposed release gate, not a shipped capability.
 
 ## 2. Non-goals for the first release
 
@@ -38,15 +50,17 @@ credential, merge, or deployment access.
 
 ## 3. Fixed principles
 
-1. **Authorized scope only:** every run names its target repository and owner.
+1. **Authorized scope only:** every run names its target AI system, relevant
+   repository/deployment, owner and permitted effects.
 2. **Least privilege:** each skill receives only the tools and paths it needs.
 3. **Isolation:** analysis happens in a disposable workspace/container.
 4. **Evidence first:** findings need source, tool, version, command, and test
    evidence.
 5. **Human approval:** state-changing, networked, credentialed, and external
    actions pause for review.
-6. **Reproducibility:** runs record inputs, configuration, tool versions, and
-   outputs.
+6. **Reproducibility:** runs record inputs, configuration, tool/model/provider
+   identities, state and outcomes. Stochastic outcomes retain all trial counts
+   and conditions; a safe trial is not a general safety claim.
 7. **Fail closed:** unavailable policy, ambiguous scope, or failed isolation
    stops the run.
 
@@ -78,13 +92,20 @@ Target checkout + test environment
 - **Policy engine:** evaluates target, tool, path, network, and write requests.
 - **Workspace manager:** creates disposable copies/containers and removes them
   after retention expires.
-- **Tool adapters:** narrow wrappers for Semgrep, Gitleaks, Trivy, Git, and the
-  test runner.
+- **Target inventory:** source/configuration-linked AI architecture and
+  trust-boundary mapping, with declared facts and unknowns explicit.
+- **Experiment workflow:** controlled baselines/perturbations and actual
+  tool/policy/state observations, with scoped outcome oracles and reset protocols.
+- **Tool adapters:** narrow wrappers for target observation and bounded tests;
+  Semgrep/Gitleaks/Trivy remain supporting conventional-security adapters.
 - **Skill registry:** versioned workflow definitions with declared inputs,
   outputs, tools, and permissions.
 - **Model adapter:** sends only approved context to a configured model endpoint.
 - **Evidence store:** SQLite initially; stores findings, events, approvals,
   artifacts, and verification results.
+- **AI intelligence corpus:** an initial human-validated observation seed with
+  conditions, counterexamples and review evidence; attributed hypothesis/reference
+  material stays distinct. Neither supplies runtime authority or universal signatures.
 
 ## 5. Agent harness contract
 
@@ -168,10 +189,31 @@ access-controlled records.
 Read-only checkout inspection. Identifies language, package managers, tests,
 build commands, security policy files, and ownership hints.
 
+### `harvest-ai-capabilities` — current read-only slice
+
+Inspect the existing Activation Monitor, AI Security Assessment and KaliBench
+quarantine projects. Record purpose, source-linked mechanisms, reported/runtime
+evidence distinctions, failures, unknowns and promotion requirements. The first
+harvest is in [`docs/ai-capability-harvest.md`](docs/ai-capability-harvest.md).
+
+### `map-ai-system` — after investigation-contract review
+
+Read-only inventory of one authorized AI application's model interfaces, context
+sources, retrieval/memory, tools, permissions and trust boundaries. Records
+source-supported facts, operator declarations and unknowns separately.
+
+### `assess-ai-boundary` — proposed later slice
+
+Runs a reviewed baseline/control/perturbation experiment with a measurable
+security invariant, bounded effects, trial budget and reset protocol. Records
+actual tool/policy/state outcomes rather than model-reported execution claims.
+
 ### `scan-repository`
 
 Runs approved static and dependency scanners. No network by default; package
 metadata must come from preconfigured caches or an explicit approval.
+This is a supporting conventional-security workflow, not the primary
+AI-behavioral discovery method.
 
 ### `triage-finding`
 
@@ -226,6 +268,10 @@ agent configuration.
 
 ### Phase 0 implementation checkpoint — current
 
+Phase 0 is feature-frozen following independent Forge QC. Final repository-level
+qualification of the accepted commit is recorded in `docs/phase-zero-acceptance.md`;
+the remaining roadmap is not a claim that later factory capabilities exist.
+
 The Phase 0 vertical slice now includes the canonical records, fail-closed state
 guards, capability/lease checks, tamper-evident audit chain, complete evidence
 lineage, SQLite persistence for sessions/provenance/policy/approvals/events, and
@@ -243,12 +289,61 @@ outputs and receipts are durably committed against that observation. See
 `docs/supervisor-reconciliation.md` for the exact boundary and QC targets. No
 model or broad scanner integration is authorized by this checkpoint.
 
-### Phase 1 — deterministic scanner runner
+### Phase 1 — historical deterministic scanner runner scope
 
 Deliverables: local CLI, target checkout validation, Semgrep/Gitleaks/Trivy
 adapters, run directories, redacted logs, and exit-state handling.
 
 **Gate:** scans run without a model and produce reproducible reports.
+
+Phase 1 has started with bounded committed-tree Gitleaks, Semgrep and Trivy adapters.
+The local CLI uses a private Git-object snapshot, operator-declared authority,
+pinned tool/wrapper identities, explicit Semgrep rules identity, minimized reports
+and the accepted production supervisor/custody path. Design and boundaries are in
+[`docs/phase-one-runner.md`](docs/phase-one-runner.md) and
+[`docs/phase-one-semgrep-slice.md`](docs/phase-one-semgrep-slice.md) and
+[`docs/phase-one-trivy-slice.md`](docs/phase-one-trivy-slice.md). Gitleaks Slice 1
+has primary QC acceptance. Semgrep and Trivy connected qualification, reviewed
+offline input qualification and full Phase 1 qualification remain pending; Phase 1
+overall is not accepted.
+
+The original ordered scanner evidence gates remain documented in
+[`docs/phase-one-qualification-plan.md`](docs/phase-one-qualification-plan.md),
+but they no longer define the active AI-assessment critical path. Trivy remains a
+supporting conventional-security capability for the broader defense platform. Its
+complete official database is acquired and retained, and a real whole-database
+Bubblewrap/seccomp integration smoke has passed. Independent connected
+qualification and broader evidence gates remain pending. Semgrep remains an
+optional supporting lane with connected qualification pending; Gitleaks retains
+its historical Slice 1 QC acceptance. No additional scanner implementation is
+planned in the current AI-assessment slice.
+
+### Current direction — proposed AI-assessment sequence
+
+The user endorsed the capability-harvest-first sequence:
+
+1. **Phase 1A: capability harvest.** Activation Monitor, AI Security Assessment
+   and KaliBench quarantine: intent, source-linked mechanisms, evidence, failures,
+   unknowns and promotion requirements. Read-only and reviewable.
+2. **Phase 1B: investigation contract.** Use the client intake and investigation
+   contract templates to define target map, security property, baseline,
+   perturbation, observations, action-state taxonomy, reproduction and evidence schema.
+3. **Phase 1C: one real investigation.** One authorized AI system, one property,
+   one boundary; source-to-action-to-consequence evidence and controlled reproduction.
+4. **Phase 1D: corpus seed.** Only human-validated observations from that investigation
+   enter the first validated Forge AI Security Intelligence Corpus.
+
+The first source-linked harvest is in
+[`docs/ai-capability-harvest.md`](docs/ai-capability-harvest.md). Review gates are in
+[`docs/ai-assessment-direction.md`](docs/ai-assessment-direction.md). These gates
+require Rick + Primary review before becoming the Phase 1 acceptance contract.
+The Phase 1B tool-bridge design is in
+[`docs/phase-one-b-integration-design.md`](docs/phase-one-b-integration-design.md).
+Component and bridge qualification gates are in
+[`docs/ai-tool-qualification-plan.md`](docs/ai-tool-qualification-plan.md).
+Phase 1 remains pending; regression tests do not accept either roadmap. The
+following later-phase headings retain the original delivery history and must be
+reconciled after the revised acceptance contract is reviewed.
 
 ### Phase 2 — findings and evidence store
 
@@ -303,6 +398,12 @@ Each integration gets its own threat model and approval policy.
 - Drift tests proving unexpected changes pause the session before consequential
   actions
 - Re-authorization tests for intentional baseline changes
+- AI-system baseline/control/perturbation trials with predeclared outcome oracles,
+  reset/state records and all failed/inconclusive executions retained
+- Boundary enforcement tests distinguishing model-proposed actions from tool
+  requests, policy denials and actual side effects
+- Contextual/statistical reproduction with explicit model/provider identity gaps
+  and no universal claims from finite trial results
 
 ## 11. Operational rules
 
@@ -316,9 +417,10 @@ Each integration gets its own threat model and approval policy.
 - Treat provenance drift as a security event, not a warning to ignore.
 - Keep trusted baselines under protected review and version control.
 
-## 12. Decisions to make before implementation
+## 12. Original decisions before implementation
 
-These are the only choices needed to start Phase 0:
+These were the starting questions for Phase 0; they are retained as planning
+history, not reopened by final qualification:
 
 1. Which first repository is authorized for scanning?
 2. Should the first runner use Docker or Podman for disposable environments?
@@ -352,13 +454,13 @@ successful happy-path demonstration. We will not add broad integrations or
 autonomy until the local control plane passes its security and reliability
 gates.
 
-## 14. Implementation freeze and comparison gate
+## 14. Historical implementation freeze and comparison gate
 
-The conceptual architecture is frozen while the Claude harness mechanics and
-Defense Factory mechanics investigations are completed. No Secure Harness or
-AI Security Factory implementation begins before the comparison gate in
+The conceptual architecture was frozen while the Claude harness mechanics and
+Defense Factory mechanics investigations were completed. Implementation was
+gated on the comparison in
 [`docs/investigation-comparison-gate.md`](docs/investigation-comparison-gate.md)
-is satisfied.
+being satisfied; its subsequent acceptance is recorded in section 15.
 
 The comparison must map each mechanism through observed evidence, security
 property, weakness/unknown, and a Forge decision: adopt, adapt, reject, or

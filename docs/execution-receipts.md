@@ -24,18 +24,20 @@ An execution receipt is the control-plane answer to:
 The receipt hash covers the execution claim. The audit event carries that hash
 and an explicit receipt reference. Verification then checks both the receipt's
 internal consistency and its agreement with the trusted run context. A receipt
-cannot be replayed through the receipt ledger, and scanner evidence cannot be
-accepted as a completed execution if the receipt says the process timed out,
-used a different launcher, targeted a different commit, or produced different
-argv/environment hashes.
+cannot be replayed through the receipt ledger. Receipt/report claims must agree
+with the supervisor's observed identity, streams and exit state. Durable run
+`completed` means the custody transaction finished; it does not turn a failed
+or timed-out scanner into a successful scan. Those outcomes remain explicit in
+the receipt and evidence status.
 
 The receipt does not promote scanner output to a security finding. It proves
 execution custody and outcome only; finding status remains a separate controlled
 state transition.
 
-In production mode the launcher must be the trusted Linux namespace launcher and
-the adapter checks the returned command prefix, requested-command tail, and
-launcher executable hash. Test launchers require an explicit test-only adapter
+In production mode the launcher must be the trusted supervised Bubblewrap
+launcher. The adapter and supervisor check the exact command, target translation,
+parent-death bootstrap, sealed profile FD and launcher executable hash.
+Test launchers require an explicit test-only adapter
 flag, produce `execution_mode: test`, and cannot claim network isolation. They are
 not accepted by the production path.
 

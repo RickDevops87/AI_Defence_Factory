@@ -1,6 +1,9 @@
 # Supervisor layer verification — 2026-10-06
 
-Implementation verification, awaiting independent Forge QC. Seccomp's accepted
+Historical implementation verification; independent Forge QC subsequently passed
+the supervisor and cross-run ownership repair, as confirmed by the user before
+final Phase 0 qualification. The recorded commands/timings below remain the
+original results, not the fresh qualification run. Seccomp's accepted
 profile generation, seals and FD validation remain unchanged. The launcher plan
 adds a parent-death bootstrap before the existing Bubblewrap/seccomp command.
 

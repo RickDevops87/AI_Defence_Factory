@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import subprocess
 import shutil
+import stat
 from typing import Callable, Mapping, Sequence
 
 from .authorization import Grant, Lease, Worker, authorize_tool_call
@@ -142,6 +143,25 @@ def linux_network_namespace_binding() -> LauncherBinding:
     )
 
 
+CA_TRUST_ANCHOR = Path("/etc/ssl/certs/ca-certificates.crt")
+
+
+def _ca_trust_anchor() -> Path:
+    """Resolve the host bundle, exposing its file rather than its /etc symlinks."""
+    try:
+        bundle = CA_TRUST_ANCHOR.resolve(strict=True)
+        metadata = bundle.stat()
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0
+                or metadata.st_mode & 0o022 or metadata.st_size == 0):
+            raise GuardError("trusted CA bundle must be a nonempty root-owned regular file without group/world writes")
+        with bundle.open("rb") as stream:
+            if not stream.read(1):
+                raise GuardError("trusted CA bundle is empty")
+        return bundle
+    except OSError as exc:
+        raise GuardError("trusted CA bundle is unavailable or unreadable") from exc
+
+
 def linux_bwrap_scanner_command(
     command: tuple[str, ...],
     target: Path,
@@ -155,6 +175,7 @@ def linux_bwrap_scanner_command(
     target = target.resolve()
     if not bwrap_path.is_file() or not target.is_dir():
         raise GuardError("bubblewrap or scanner target is unavailable")
+    ca_bundle = _ca_trust_anchor()
     translated = tuple(value.replace(str(target), "/target") for value in command)
     prefix = [
         str(bwrap_path),
@@ -172,6 +193,7 @@ def linux_bwrap_scanner_command(
         "--ro-bind", "/bin", "/bin",
         "--ro-bind", "/lib", "/lib",
         "--ro-bind", "/lib64", "/lib64",
+        "--ro-bind", str(ca_bundle), "/etc/ssl/certs/ca-certificates.crt",
         "--proc", "/proc",
         "--dev", "/dev",
         "--tmpfs", "/tmp",

@@ -1,5 +1,9 @@
 # Product and feature boundary
 
+The matrices below are product-design commitments, not a list of capabilities
+implemented or shipped by Phase 0. The actual qualified boundary is recorded in
+`phase-zero-acceptance.md`.
+
 Forge will use a layered model rather than choosing between open source and
 subscriptions. The open products must be useful and secure on their own. Paid
 products add operational depth, scale, convenience, governance, and support.

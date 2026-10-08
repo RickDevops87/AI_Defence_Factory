@@ -1,11 +1,16 @@
 # Security boundaries
 
+These are operating/scope rules, not an inventory of shipped integrations. The
+qualified Phase 0 production path is supervised read-only Bubblewrap execution
+with no network, dropped capabilities and a sealed seccomp profile.
+
 ## Allowed by default
 
 - Repositories explicitly selected by the operator
 - Local static analysis and dependency checks
-- Disposable containers with no host filesystem access beyond the mounted
-  target checkout
+- Disposable sandboxes with the selected target and explicitly declared runtime
+  directories (`/usr`, `/bin`, `/lib`, `/lib64`) mounted read-only, plus sandbox
+  `/proc`, `/dev` and temporary `/tmp`; no ambient host home or credentials
 - Read-only scanner output and generated reports
 - Proposed patches in a non-default Git branch
 

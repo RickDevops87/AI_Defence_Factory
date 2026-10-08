@@ -11,6 +11,13 @@ All schemas are versioned JSON Schema Draft 2020-12 documents under
 | `approval.v1` | Scoped, expiring human approval |
 | `evidence.v1` | Content-addressed artifacts and verification limits |
 | `finding.v1` | Finding lifecycle and evidence references |
+| `policy.v1` | Target, tool/scope, network, credential and retention policy |
+| `tool-manifest.v1` | Exact tool identity and bounded invocation contract |
+| `skill-manifest.v1` | Declared skill contract; no skill loader is qualified |
+| `capability-grant.v1` | Scoped, expiring tool capability |
+| `worker-identity.v1` | Declared worker identity |
+| `lease.v1` | Worker lease contract |
+| `execution-receipt.v1` | Hashed execution claim and audit binding |
 
 Audit events are linked by the derived SHA-256 of each canonical event record;
 `previous_event_hash` must match the preceding event, and a durable store should
@@ -25,8 +32,10 @@ references before scanner output can be treated as evidence.
 
 The tool manifest contract also supports the deterministic scanner fields:
 executable identity, an argument template, an environment allowlist, and a
-bounded timeout. These fields are inputs to the capability grant's exact
-invocation hash, not merely descriptive report metadata.
+bounded timeout. The capability invocation hash covers argv, cwd and environment
+values. Manifest/executable identity and execution outcome are separately bound
+by the receipt; the manifest's timeout is not a separate input to that invocation
+hash.
 
 `execution-receipt.v1` is the single structured execution claim. Its hash covers
 the run identity, manifest/executable, grant/lease, target revision, launcher,

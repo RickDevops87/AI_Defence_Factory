@@ -24,8 +24,9 @@ content hash independently binds the stored bytes.
 
 The session-bound `EvidenceStore` checks these references against registered
 workers, tools, provenance, approvals, artifacts, and the session's audit chain.
-The event payload hash is the artifact content hash, while the event's explicit
-evidence reference and the artifact's event hash bind the two records together.
+The event payload hash is the artifact's complete `record_hash`, which includes
+its `content_hash`; the event's explicit evidence reference and the artifact's
+event hash bind the two records together.
 
 ## Fail-closed checks
 
@@ -42,6 +43,6 @@ Verification rejects:
   audit event;
 - event/content/worker/approval mismatches.
 
-The store verifies lineage and content before its output is eligible for a future
-scanner adapter or finding workflow. This is custody validation, not a claim that
+The store verifies lineage and content for the scanner adapter's evidence path
+and any future finding workflow. This is custody validation, not a claim that
 the artifact's security conclusion is correct.

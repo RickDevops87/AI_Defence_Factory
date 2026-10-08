@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "forge-defense-factory"
 version = "0.1.0"
-description = "Forge Defense Factory Phase 0 secure harness"
+description = "Forge Defense Factory secure harness and deterministic scanner runner"
 requires-python = ">=3.11"
 dependencies = [
     "jsonschema>=4.20",
@@ -16,8 +16,11 @@ test = [
     "pytest>=8",
 ]
 
+[project.scripts]
+defense-factory = "factory.cli:main"
+
 [tool.setuptools]
-packages = ["core"]
+packages = ["core", "factory"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

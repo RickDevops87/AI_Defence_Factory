@@ -8,6 +8,14 @@ The evidence supports architecture decisions, not source-code copying. Private
 runtime state, credentials, control keys, transcripts, caches, and Forge
 doctrine are excluded.
 
+**Later direction update:** these observations and comparison decisions remain
+historical evidence. The 2026-10-07 review revises the scanner-first product
+sequencing toward target-grounded AI-system assessment; see
+[`ai-assessment-direction.md`](ai-assessment-direction.md). Public descriptions
+of discovery and dynamic validation do not establish that the referenced systems
+find only known vulnerabilities. Borrowed harness controls and Forge's assessment
+objective are separate decisions.
+
 ## 1. Claude mechanics findings
 
 | Mechanism | Observed evidence | Security property | Weakness / unknown | Forge decision |

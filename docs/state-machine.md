@@ -1,5 +1,12 @@
 # Secure Harness session state machine
 
+The table below describes the application-level lifecycle requirements. The
+implemented `transition()` is a pure guard over caller-supplied `SessionFacts`; it
+does not itself collect external receipts,
+terminate processes, persist approvals or implement a general resume service.
+Production process ownership and restart recovery are enforced by the supervisor
+path described in `supervisor-reconciliation.md`.
+
 ## States
 
 ```text
@@ -42,7 +49,8 @@ any agent or automated workflow attempt to create that state.
 
 ## Fail-closed invariants
 
-- Unknown state or transition: stop and preserve state as `failed`.
+- Unknown state or transition: reject the operation. The pure guard does not
+  itself persist a new `failed` state.
 - Missing or invalid provenance: do not start or resume a worker.
 - Provenance drift: pause before consequential action and require explicit
   re-authorization.

@@ -1,5 +1,9 @@
 # Harness design
 
+This is the intended broader harness design, not a Phase 0 implementation
+inventory. Phase 0 qualification covers the local deterministic supervisor and
+custody path; agents, skill loading and automatic job resumption are not present.
+
 The Defense Factory harness is modeled after the useful parts of a Claude-style
 agent harness without granting the model ambient authority.
 

@@ -11,7 +11,9 @@ writes.
   insertion.
 - Cross-session references and target/policy mismatches are rejected.
 - Provenance `canonical_hash` is recomputed, not accepted as display metadata.
-- Stored records are content-hashed and rechecked on load.
+- Session, provenance, policy and approval records are content-hashed and
+  rechecked on load. Supervisor observations are checked against their payload
+  hashes, audit bindings and embedded execution ownership.
 - Persisted audit events are schema-validated, hash-checked, and rehydrated into
   a complete `AuditChain` before use.
 - Session transitions update the durable session record and append a state event
@@ -19,6 +21,8 @@ writes.
 - Any invalid fact, invalid transition, tampered record, or broken audit chain
   fails closed.
 
-The database is local Phase 0 infrastructure, not yet a multi-process service.
-The next persistence hardening step is explicit crash/restart testing around
-SQLite recovery and a supervisor-owned transaction boundary.
+The database is local Phase 0 infrastructure, not a multi-process service.
+The accepted supervisor adds real-process restart reconciliation and a durable
+output/receipt commit boundary; see `supervisor-reconciliation.md` and the
+qualification evidence in `phase-zero-acceptance.md`. Retention is recorded in
+policy metadata; automated retention cleanup is not implemented.

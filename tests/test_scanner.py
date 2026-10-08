@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -122,6 +123,59 @@ def test_production_bwrap_launcher_command_contract_is_exact(tmp_path):
     assert "--unshare-pid" in command
     assert "--cap-drop" in command
     assert "--seccomp" in command
+    assert ("--ro-bind", str(Path("/etc/ssl/certs/ca-certificates.crt").resolve()),
+            "/etc/ssl/certs/ca-certificates.crt") in tuple(zip(command, command[1:], command[2:]))
+    assert all(source != "/etc" for flag, source, destination in zip(command, command[1:], command[2:])
+               if flag in {"--bind", "--ro-bind"})
+    for fd in binding.pass_fds:
+        os.close(fd)
+
+
+@pytest.mark.parametrize("dependency", ["missing", "directory", "empty", "operator_owned"])
+def test_bwrap_ca_dependency_fails_closed_before_process_launch(tmp_path, monkeypatch, dependency):
+    import core.scanner as scanner
+    adapter, request, _, target, _ = context(tmp_path, script="print('{}')")
+    bundle = tmp_path / "ca-bundle.pem"
+    if dependency == "directory":
+        bundle.mkdir()
+    elif dependency == "empty":
+        bundle.write_bytes(b"")
+    elif dependency == "operator_owned":
+        bundle.write_bytes(b"untrusted bundle")
+        if os.getuid() == 0:
+            bundle.chmod(0o666)
+    monkeypatch.setattr(scanner, "CA_TRUST_ANCHOR", bundle)
+    monkeypatch.setattr(scanner.subprocess, "Popen", lambda *_args, **_kwargs: pytest.fail("must not launch"))
+    with pytest.raises(GuardError, match="trusted CA bundle"):
+        linux_bwrap_scanner_command(request.argv, target)
+
+
+@pytest.mark.parametrize("mutation", ["omitted", "broad_etc"])
+def test_ca_mount_substitution_rejected_by_adapter_and_supervisor(tmp_path, monkeypatch, mutation):
+    from tests.test_supervisor import durable_scanner
+    production, request, store, supervisor = durable_scanner(tmp_path, script="print('{}')")
+    try:
+        command = production.launcher.launch(request.argv)
+        index = next(i for i in range(len(command) - 2)
+                     if command[i] == "--ro-bind" and command[i + 2] == "/etc/ssl/certs/ca-certificates.crt")
+        replacement = () if mutation == "omitted" else ("--ro-bind", "/etc", "/etc")
+        altered = command[:index] + replacement + command[index + 3:]
+        with pytest.raises(GuardError, match="substituted"):
+            production._validate_launched_command(altered, request.argv, request.target_dir)
+        supervisor.prepare(run_id=request.evidence_id, session_id=store.session_id,
+                           target_revision=store.target_revision, manifest_hash=production.manifest.manifest_hash,
+                           capability_grant_id=request.grant.grant_id, lease_id=request.lease.lease_id)
+        monkeypatch.setattr("core.supervisor.subprocess.Popen", lambda *_args, **_kwargs: pytest.fail("must not launch"))
+        with pytest.raises(GuardError, match="substituted launcher command"):
+            supervisor.execute(run_id=request.evidence_id, command=altered, cwd=request.target_dir,
+                               env=dict(request.env), launcher=production.launcher, requested_argv=request.argv,
+                               timeout=30, authority=request, tool_id=production.manifest.tool_id)
+        assert store.artifacts == ()
+    finally:
+        for fd in production.launcher.pass_fds:
+            os.close(fd)
+        supervisor.close()
+        supervisor.store.close()
 
 
 def test_real_production_bwrap_scanner_loads_seccomp_and_records_runtime_receipt(tmp_path):
@@ -129,18 +183,47 @@ def test_real_production_bwrap_scanner_loads_seccomp_and_records_runtime_receipt
     executable = Path("/usr/bin/python3")
     if not executable.is_file() or not shutil.which("bwrap"):
         pytest.skip("production bwrap fixture is unavailable")
-    production, request, store, supervisor = durable_scanner(tmp_path, script="print('{}')")
+    script = """
+import errno, hashlib, json, os, pathlib, ssl
+bundle = pathlib.Path('/etc/ssl/certs/ca-certificates.crt')
+assert not pathlib.Path('/etc/passwd').exists()
+assert not pathlib.Path('/etc/shadow').exists()
+assert not pathlib.Path('/etc/ca-certificates').exists()
+try:
+    with bundle.open('ab'):
+        pass
+except OSError as exc:
+    assert exc.errno in {errno.EROFS, errno.EACCES, errno.EPERM}
+else:
+    raise AssertionError('CA bundle mount is writable')
+mounts = [line.split() for line in pathlib.Path('/proc/self/mountinfo').read_text().splitlines()]
+bundle_mount = next(entry for entry in mounts if entry[4] == str(bundle))
+assert 'ro' in bundle_mount[5].split(',')
+status = pathlib.Path('/proc/self/status').read_text()
+assert 'CapEff:\\t0000000000000000' in status
+print(json.dumps({'bundle_hash': 'sha256:' + hashlib.sha256(bundle.read_bytes()).hexdigest(),
+                  'ca_count': ssl.create_default_context(cafile=str(bundle)).cert_store_stats()['x509_ca'],
+                  'net_namespace': os.readlink('/proc/self/ns/net')}))
+"""
+    production, request, store, supervisor = durable_scanner(tmp_path, script=script)
 
     result = production.run(request)
 
-    assert result.status == "unreviewed"
+    assert result.status == "unreviewed", result.stderr.decode(errors="replace")
     assert result.receipt.execution_mode == "production"
     assert result.receipt.seccomp_profile_hash is not None
     assert result.receipt.seccomp_mode == 2
     assert result.exit_code == 0
+    observed = json.loads(result.stdout)
+    assert observed["bundle_hash"] == file_hash(Path("/etc/ssl/certs/ca-certificates.crt"))
+    assert observed["ca_count"] > 0
+    assert observed["net_namespace"] != os.readlink("/proc/self/ns/net")
     store.verify()
     assert supervisor.store.load_execution(request.evidence_id)["status"] == "completed"
     supervisor.close()
+    supervisor.store.close()
+    for fd in production.launcher.pass_fds:
+        os.close(fd)
 
 
 def test_scanner_policy_can_require_seccomp_without_silently_downgrading(tmp_path):
